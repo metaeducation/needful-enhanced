@@ -173,14 +173,6 @@
 #endif
 
 
-//=//// NEEDFUL_ASSERT COMES FROM %needful.h /////////////////////////////=//
-//
-// Runtime invariant checks in the enhanced implementation go through the
-// NEEDFUL_ASSERT(expr) macro.  %needful.h provides a default fallback to
-// <assert.h>, while letting host projects override it before inclusion.
-//
-
-
 //=//// NEEDFUL_DONT_INCLUDE_STDARG_H /////////////////////////////////////=//
 //
 // Not all clients necessarily want to #include <stdarg.h> ... it may not
@@ -284,3 +276,19 @@ namespace needful {  //=//// BEGIN `needful::` NAMESPACE //////////////////=//
 
 
 } //=//// END `needful::` NAMESPACE ///////////////////////////////////////=//
+
+
+//=//// CHECKED RUNTIME ASSERTIONS //////////////////////////////////////////=//
+//
+// Install these after the generic wrappers, whose internal non-null checks
+// can legitimately test char pointers.  At call sites, assert a string
+// pointer with NEEDFUL_ASSERT(ptr != nullptr).  Use NEEDFUL_ASSERT_MSG()
+// for a failure with a message.
+
+#undef NEEDFUL_ASSERT
+#define NEEDFUL_ASSERT(expr) \
+    NEEDFUL_ASSERT_HOOK(needful_rigid_known_not(const char*, (expr)), #expr)
+
+#undef NEEDFUL_ASSERT_MSG
+#define NEEDFUL_ASSERT_MSG(msg) \
+    NEEDFUL_ASSERT_HOOK(! needful_rigid_known(const char*, (msg)), #msg)

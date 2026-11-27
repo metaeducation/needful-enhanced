@@ -378,7 +378,7 @@ Note that `panic_if_failed` is not called `abort_if_failed`, tempting as the
 symmetry would be. A failure carries an error object, so it is handed to
 `Needful_Panic_Abruptly()` to be reported before the process ends. A disengaged
 `Option` has nothing to report, so `abort_if_none` can only call
-`NEEDFUL_ABORT()`. A shared `abort_` prefix would promise a shared exit path
+`NEEDFUL_ABORT_HOOK()`. A shared `abort_` prefix would promise a shared exit path
 that does not exist.
 
 **The two families do not interoperate**, and cannot be merged into one.

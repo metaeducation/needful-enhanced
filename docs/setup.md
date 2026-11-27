@@ -87,11 +87,24 @@ Needful's internal runtime invariant checks go through `NEEDFUL_ASSERT(expr)`.
 If you do nothing, `needful.h` falls back to the platform `assert()` by
 including `<assert.h>` itself.
 
-If your project uses a custom assert implementation, define `NEEDFUL_ASSERT`
-before including `needful.h`:
+In enhanced C++ debug builds, `NEEDFUL_ASSERT(expr)` rejects expressions
+convertible to `const char*`. This catches a bare string literal such as
+`NEEDFUL_ASSERT("unexpected state")`, which is missing the idiomatic `!` to
+negate the condition and would otherwise pass. To test a string pointer,
+write `NEEDFUL_ASSERT(ptr != nullptr)`.
+
+`NEEDFUL_ASSERT_MSG(msg)` requires an expression convertible to
+`const char*` in enhanced C++ debug builds. Write
+`NEEDFUL_ASSERT_MSG("unexpected state")` to report a failure with that
+message. Plain C builds use the same macros without the compile-time type
+guards.
+
+If your project uses a custom assert implementation, define
+`NEEDFUL_ASSERT_HOOK(expr, text)` before including `needful.h`. The hook
+receives the condition to test and its diagnostic text.
 
 ```c
-#define NEEDFUL_ASSERT(expr)  my_project_assert(expr)
+#define NEEDFUL_ASSERT_HOOK(expr, text)  my_project_assert(expr, text)
 #ifdef __cplusplus
   #define NEEDFUL_CPP_ENHANCED  1
 #endif
@@ -103,7 +116,6 @@ Needful through that too:
 
 ```c
 #include "assert-fix.h"
-#define NEEDFUL_ASSERT(expr)  assert(expr)
 #ifdef __cplusplus
   #define NEEDFUL_CPP_ENHANCED  1
 #endif
@@ -240,8 +252,8 @@ All of these are defined **before** including `needful.h`.
 | `NEEDFUL_DEFINE_ALL_SHORTHANDS` | `0` | Alias every `needful_xxx` as plain `xxx` |
 | `NEEDFUL_<GROUP>_SHORTHANDS` | inherits the above | Per-group aliases: `OPTION`, `CAST`, `RESULT`, `FALLIBLE`, `STATUS`, `CONTRA`, `KNOWN`, `COMMENT`, `STATIC_ASSERT`, `USAGE` |
 | `NEEDFUL_NO_NULLPTR_SHIM` | `0` | Don't define `nullptr` in pre-C23 C builds ([why it's on](#nullptr)) |
-| `NEEDFUL_ASSERT(expr)` | `assert(expr)` | Route Needful's runtime checks somewhere else |
-| `NEEDFUL_ABORT()` | `abort()` | Route `abort_if_none()` somewhere else |
+| `NEEDFUL_ASSERT_HOOK(expr, text)` | `assert(expr)` | Route Needful's runtime checks somewhere else |
+| `NEEDFUL_ABORT_HOOK()` | `abort()` | Route `abort_if_none()` somewhere else |
 | `NEEDFUL_PRECPP17_NODISCARD` | `0` | Use `[[nodiscard]]` below C++17 where compilers allow it |
 | `NEEDFUL_FALLIBLE_C23_MUSTUSE` | `0` | Use C23 `[[nodiscard]]` in C; [breaks `static`](/fallible#the-static-restriction) |
 | `NEEDFUL_DOES_CORRUPTIONS` | `0` | Scramble dead variables in debug builds |

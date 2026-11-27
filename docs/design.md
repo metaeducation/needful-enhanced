@@ -114,7 +114,7 @@ numbered footnotes live. Hence:
 One exception is load-bearing and stays in the header as a lettered note,
 because it must be read *before* you `#include`:
 
-- **[A]** `NEEDFUL_ASSERT` / `NEEDFUL_ABORT` hooks. Actionable configuration.
+- **[A]** `NEEDFUL_ASSERT_HOOK` / `NEEDFUL_ABORT_HOOK` hooks. Actionable configuration.
 
 
 ### Other header conventions
@@ -255,7 +255,7 @@ example:
 integer states (`int _done_ = 0` / `_done_ == 0`) rather than standard boolean
 types.
 
-- **Opt-out `<assert.h>` / `<stdlib.h>`:** `NEEDFUL_ASSERT` and `NEEDFUL_ABORT`
+- **Opt-out `<assert.h>` / `<stdlib.h>`:** `NEEDFUL_ASSERT_HOOK` and `NEEDFUL_ABORT_HOOK`
 only include their standard library headers if the host project has not already
 provided a definition before including `needful.h`.
 
@@ -305,7 +305,7 @@ If you are tempted to "fix" one of these, it was deliberate:
 | Signalling failure is a statement, with no `make_failure(...)` expression | An expression form has to end in a comma operator, which strips `0` of its null-pointer-constant status and makes `return` an int-to-pointer conversion. That is what forced the old `-Wint-conversion` suppression. Deleting it is what lets a C build of `needful.h` leave your diagnostics alone ([detail](/result#no-make-failure)) |
 | `needful_is_none` has doubled parentheses | Suppresses "suggest parentheses around assignment used as truth value" -- callers pass assignments by design |
 | `assert_not_none` evaluates into a local first | `NEEDFUL_ASSERT` compiles away under `NDEBUG`; putting `_expr_` inside it would silently drop the caller's assignment |
-| `panic_if_failed` is not `abort_if_failed` | A failure carries an error payload to report; a disengaged `Option` has nothing to report and can only `NEEDFUL_ABORT()`. A shared prefix would promise a shared exit path that does not exist |
+| `panic_if_failed` is not `abort_if_failed` | A failure carries an error payload to report; a disengaged `Option` has nothing to report and can only `NEEDFUL_ABORT_HOOK()`. A shared prefix would promise a shared exit path that does not exist |
 | The GNU must-use spelling is preferred over `[[nodiscard]]` | `__attribute__` may appear anywhere among declaration specifiers; `[[nodiscard]]` must lead. That is the difference between `static Fallible(int*) f(void)` compiling and not ([detail](/fallible#the-static-restriction)) |
 | Prefix keywords use `*`, extraction uses `->*` | Extraction must bind tighter than the keywords, and the tighter the keywords bind the fewer parentheses are needed; these are the two tightest binary levels in C++ ([detail](/precedence)) |
 | `Option(T)` converts to `Fallible(T)` implicitly, but the reverse needs `fallible` | They share the `none` state but not its meaning: for `Option` absence is a valid answer, for `Fallible` it's a failure. Promoting absence to failure only adds an obligation; demoting failure to absence removes one, so it must be visible -- the same reason `Result(T)` can't silently become `Option(T)` ([detail](/fallible#option-conversion)) |

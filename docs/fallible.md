@@ -161,7 +161,7 @@ makes you say which one you meant.
 | Macro | Meaning |
 |---|---|
 | `return_if_none(assignment)` | Extracts value; if none, exits early returning `none` |
-| `abort_if_none(assignment)` | Extracts value; if none, calls `NEEDFUL_ABORT()` |
+| `abort_if_none(assignment)` | Extracts value; if none, calls `NEEDFUL_ABORT_HOOK()` |
 | `assert_not_none(assignment)` | Extracts value; asserts in debug that it is engaged |
 | `tolerate_none(assignment)` | Acknowledges that dropping the none state here is deliberate |
 | `is_none(expr)` | Plain predicate, for when you want to branch yourself |
