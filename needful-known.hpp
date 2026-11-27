@@ -469,3 +469,7 @@ struct ExactWrapper {
 
     TP operator->() const { return p; }
 };
+
+// Both pointer conversions expose the stored address without side effects.
+template<typename T>
+struct NeedfulVoidWaypointSafe<ExactWrapper<T*>> : std::true_type {};
