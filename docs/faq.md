@@ -249,6 +249,17 @@ Recommended setup:
   ordinary function names globally.
 - For one-off expressions that still confuse the formatter, parenthesize the
   operand explicitly, e.g. `downcast (foo(...)->member)`.
+- If you lay out the discharge macros as blocks, list them under
+  `WhitespaceSensitiveMacros` (clang-format 11 and later). Otherwise clang-format
+  collapses them onto one line. Listed macros are left exactly as written, so
+  clang-format won't tidy their arguments either. Add the `needful_` names too
+  if you don't enable the shorthands.
+
+  ```c
+  return_if_none (
+      dst = Try_Allocate(size)
+  );
+  ```
 - Exclude `needful.h` from formatting if that file is vendored and should
   remain upstream-identical.
 
@@ -259,6 +270,15 @@ TypeNames:
   - nocast
   - downcast
   - raw_downcast
+
+WhitespaceSensitiveMacros:  # only the ones you use
+  - return_if_none
+  - abort_if_none
+  - assert_not_none
+  - tolerate_none
+  - return_if_failed
+  - panic_if_failed
+  - assert_not_failed
 ```
 
 Example `.clang-format-ignore` fragment:
