@@ -61,7 +61,7 @@ Every code example in these pages that demonstrates a type-checked behavior
 is also a live compile-time test.  Tag a fenced block with an HTML comment on
 the immediately preceding line:
 
-```markdown
+````markdown
 <!-- doctest: positive-test -->
 ```cpp
 // Full .cpp source -- compiled and run; must exit 0
@@ -73,16 +73,16 @@ the immediately preceding line:
 // MATCH-ERROR-TEXT: cannot convert         <- GCC / MSVC
 // Full .cpp source -- must FAIL to compile
 ```
-```
+````
 
 The `match=` shorthand injects `MATCH-ERROR-TEXT` comments automatically:
 
-```markdown
+````markdown
 <!-- doctest: negative-test match="no viable conversion|cannot convert" -->
 ```cpp
 ...
 ```
-```
+````
 
 The HTML comment is **invisible in rendered output** -- Jekyll ignores it.
 Only `tools/extract-doctests.py` reads it to extract the block into
