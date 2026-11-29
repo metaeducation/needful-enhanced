@@ -75,8 +75,9 @@
 //
 // 6. A Fallible(T) may not silently become an Option(T): that would turn a
 //    failure into an ordinary absence without anyone saying so.  It takes
-//    the `fallible` operator.  FallibleWrapper derives from OptionWrapper, so
-//    without these the derived-to-base conversion would allow it.  An exact
+//    `opt`, which gives back the raw value for an Option(T) to take.
+//    FallibleWrapper derives from OptionWrapper, so without these the
+//    derived-to-base conversion would allow it.  An exact
 //    match on FallibleWrapper<X> beats that, so these deleted overloads win.
 //    (Binding a `const Option(T)&` to a Fallible(T) is not blocked, as no
 //    constructor is involved--but that's not a C-compatible idiom anyway.)
@@ -132,10 +133,10 @@ struct OptionWrapper {
     template<typename U>  // block *prvalue* Need(T) specifically [4]
     OptionWrapper(NeedWrapper<U>&&) = delete;
 
-    template<typename X>  // use `fallible` operator [6]
+    template<typename X>  // use `opt` [6]
     OptionWrapper(const FallibleWrapper<X>&) = delete;
 
-    template<typename X>  // use `fallible` operator [6]
+    template<typename X>  // use `opt` [6]
     OptionWrapper& operator=(const FallibleWrapper<X>&) = delete;
 
     template<typename U>
@@ -373,45 +374,6 @@ struct IsWrapperSemantic<FallibleWrapper<X>> : std::true_type {};
 
 #undef needful_infallible
 #define needful_infallible  needful_unwrap
-
-
-// `fallible` is the explicit Fallible(T) => Option(T) conversion.  It names
-// the claim being made at the call site: this can fail, and a failure is to
-// be treated as an ordinary absence (`none`) from here on.
-//
-//    Option(Foo*) foo = fallible Try_Find_Foo(id);
-//
-// It is rejected on a plain Option(T), so it can't turn into a habit that is
-// harmless everywhere and means nothing anywhere.  (An exact match on the
-// OptionWrapper<T> overload loses to FallibleWrapper<T>'s for a Fallible(T)
-// argument, as identity beats a derived-to-base conversion.)
-
-struct FallibleHelper {};
-constexpr FallibleHelper g_fallible_helper = {};
-
-#undef needful_fallible
-#define needful_fallible \
-    needful::g_fallible_helper *  // lower precedence than ->*
-
-template<typename T>
-OptionWrapper<T> operator*(
-    FallibleHelper,
-    const FallibleWrapper<T>& f
-){
-    return OptionWrapper<T> {f.o};
-}
-
-template<typename T>
-OptionWrapper<T> operator*(
-    FallibleHelper,
-    const OptionWrapper<T>&
-){
-    static_assert(
-        sizeof(T) != sizeof(T),  // dependent false
-        "`fallible` is only for Fallible(T) => Option(T), not on an Option(T)"
-    );
-    return NoneStruct{};  // unreachable
-}
 
 
 //=//// UNWRAP HOOK FOR Optional(T) ///////////////////////////////////////=//

@@ -63,7 +63,7 @@ Option(Color) maybe_color(int yes) { return yes ? COLOR_RED : none; }
 NeedfulFallible(int*) fallible_ptr(int yes) { return yes ? &g_value : nullptr; }
 NeedfulFallible(int*) fallible_from_option(int yes) { return maybe_ptr(yes); }
 Option(int*) option_from_fallible(int yes)
-  { return needful_fallible fallible_ptr(yes); }
+  { return needful_opt fallible_ptr(yes); }
 
 
 /*=== unreachable family =================================================*/

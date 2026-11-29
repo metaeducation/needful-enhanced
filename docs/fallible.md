@@ -166,7 +166,7 @@ makes you say which one you meant.
 | `tolerate_none(assignment)` | Acknowledges that dropping the none state here is deliberate |
 | `is_none(expr)` | Plain predicate, for when you want to branch yourself |
 | `infallible expr` | Expression-position discharge; asserts engaged, yields `T` |
-| `fallible expr` | Converts to `Option(T)`; a failure becomes an ordinary `none` |
+| `opt expr` | Yields the raw `T`, possibly none; an `Option(T)` can take it, so a failure becomes an ordinary `none` |
 
 `return_if_none` expands to `return needful_none`, so it may only appear in a
 function whose return type accepts `none` -- an `Option(T)` or a `Result(None)`.
@@ -211,7 +211,7 @@ So the conversions are asymmetric:
 | Conversion | Meaning | Spelling |
 |---|---|---|
 | `Option(T)` => `Fallible(T)` | "for this function, absence is a failure" | implicit |
-| `Fallible(T)` => `Option(T)` | "this failure is just an ordinary absence" | `fallible expr` |
+| `Fallible(T)` => `Option(T)` | "this failure is just an ordinary absence" | `opt expr` |
 
 The first only *adds* an obligation, so it needs no ceremony:
 
@@ -226,12 +226,13 @@ the call site -- the same reason a `Result(T)` can't silently become an
 `Option(T)`:
 
 ```c
-Option(Node*) node = fallible Find_Node_Checked(name);  // failure => none
+Option(Node*) node = opt Find_Node_Checked(name);  // failure => none
 ```
 
-`fallible` is a compile error on a plain `Option(T)`, so it can't become a
-habit that is harmless everywhere and means nothing anywhere. In C it is a
-no-op, like the other prefix keywords.
+This is the same `opt` that gives back the raw value of an `Option(T)`: a
+`Fallible(T)` is an `Option(T)` underneath, so there is no separate keyword to
+learn, and no further word taken from the names a program wants for itself.
+In C it is a no-op, like the other prefix keywords.
 
 ## Mechanics: The Postfix Extractor Trick {#postfix-extractor}
 
@@ -424,8 +425,8 @@ int main() {
 ### `Option(T)` and `Fallible(T)` conversions
 
 Everything that is allowed: `Option(T)` becomes `Fallible(T)` implicitly
-(returned, initialized, or assigned), `fallible` goes the other way, and the
-shared `none` state survives both directions--for enums as well as pointers.
+(returned, initialized, or assigned), `opt` goes the other way, and the shared
+`none` state survives both directions--for enums as well as pointers.
 
 <!-- doctest: positive-test -->
 ```cpp
@@ -474,23 +475,23 @@ int take_option(Option(int*) p) {
 }
 
 Option(int*) find_value_tolerant(int ok) {
-    return fallible find_value_checked(ok);  // Fallible(T) => Option(T)
+    return opt find_value_checked(ok);  // Fallible(T) => Option(T)
 }
 
 int main() {
-    Option(int*) found = fallible find_value_checked(1);
+    Option(int*) found = opt find_value_checked(1);
     assert(found == &value);
 
-    Option(int*) missing = fallible find_value_checked(0);
+    Option(int*) missing = opt find_value_checked(0);
     assert(missing == none);  // failure arrives as the same `none` state
 
-    Option(int*) failed = fallible always_fails();
+    Option(int*) failed = opt always_fails();
     assert(failed == none);
 
-    Option(const int*) found_const = fallible find_const_checked(1);
+    Option(const int*) found_const = opt find_const_checked(1);
     assert(found_const == &value);
 
-    assert(take_option(fallible find_value_checked(1)) == 1);
+    assert(take_option(opt find_value_checked(1)) == 1);
     assert(find_value_tolerant(0) == none);
 
     FallibleVar(int*) var = find_value(1);  // Option(T) => Fallible(T): init
@@ -498,17 +499,15 @@ int main() {
     var = find_value(0);  // Option(T) => Fallible(T): assignment
     assert(var == none);
 
-    Option(Color) color = fallible find_color_checked(1);
+    Option(Color) color = opt find_color_checked(1);
     assert(color == COLOR_RED);
-    Option(Color) no_color = fallible find_color_checked(0);
+    Option(Color) no_color = opt find_color_checked(0);
     assert(no_color == none);
 
   #if defined(__cplusplus) && NEEDFUL_CPP_ENHANCED
-    static_assert(  // `fallible` gives back a plain Option(T), not a Fallible
-        std::is_same<
-            decltype(fallible find_value_checked(1)), Option(int*)
-        >::value,
-        "fallible must produce Option(T)"
+    static_assert(  // `opt` gives back the raw T, for an Option(T) to take
+        std::is_same<decltype(opt find_value_checked(1)), int*>::value,
+        "opt on a Fallible(T) must produce T"
     );
   #endif
 
@@ -516,7 +515,7 @@ int main() {
 }
 ```
 
-### `Fallible(T)` => `Option(T)` without `fallible` is a compile error
+### `Fallible(T)` => `Option(T)` without `opt` is a compile error
 
 <!-- doctest: negative-test -->
 ```cpp
@@ -534,31 +533,7 @@ Fallible(int*) get_resource(void) {
 }
 
 int main() {
-    Option(int*) maybe = get_resource();  // ERROR: needs `fallible`
-    NEEDFUL_UNUSED(maybe);
-    return 0;
-}
-```
-
-### `fallible` on an `Option(T)` is a compile error
-
-<!-- doctest: negative-test -->
-```cpp
-// MATCH-ERROR-TEXT: `fallible` is only for Fallible(T)
-
-#ifdef __cplusplus
-  #define NEEDFUL_CPP_ENHANCED  1
-#endif
-#define NEEDFUL_FALLIBLE_SHORTHANDS  1
-#define NEEDFUL_OPTION_SHORTHANDS  1
-#include "needful.h"
-
-Option(int*) get_maybe(void) {
-    return nullptr;
-}
-
-int main() {
-    Option(int*) maybe = fallible get_maybe();  // ERROR: already an Option
+    Option(int*) maybe = get_resource();  // ERROR: needs `opt`
     NEEDFUL_UNUSED(maybe);
     return 0;
 }
@@ -583,7 +558,7 @@ Fallible(int*) get_resource(void) {
 
 int main() {
     Option(int*) maybe = none;
-    maybe = get_resource();  // ERROR: needs `fallible`
+    maybe = get_resource();  // ERROR: needs `opt`
     NEEDFUL_UNUSED(maybe);
     return 0;
 }
@@ -611,7 +586,7 @@ void take_option(Option(int*) p) {
 }
 
 int main() {
-    take_option(get_resource());  // ERROR: needs `fallible`
+    take_option(get_resource());  // ERROR: needs `opt`
     return 0;
 }
 ```
@@ -637,7 +612,7 @@ Fallible(int*) get_resource(void) {
 }
 
 Option(int*) pass_along(void) {
-    return get_resource();  // ERROR: needs `fallible`
+    return get_resource();  // ERROR: needs `opt`
 }
 
 int main() {
@@ -649,7 +624,7 @@ int main() {
 
 ### An explicit C++ cast from `Fallible(T)` to `Option(T)` is a compile error
 
-`fallible` is the one way to spell this, so it can be searched for.
+`opt` is the way to spell this, so it can be searched for.
 
 <!-- doctest: negative-test -->
 ```cpp
@@ -673,7 +648,7 @@ int main() {
 }
 ```
 
-### `fallible` on a plain value is a compile error
+### `opt` on a plain value is a compile error
 
 <!-- doctest: negative-test -->
 ```cpp
@@ -694,7 +669,7 @@ Fallible(int*) get_resource(void) {
 
 int main() {
     int* raw = nullptr;
-    Option(int*) maybe = fallible raw;  // ERROR: not a Fallible(T)
+    Option(int*) maybe = opt raw;  // ERROR: not an Option(T) or Fallible(T)
     NEEDFUL_UNUSED(maybe);
     return 0;
 }
