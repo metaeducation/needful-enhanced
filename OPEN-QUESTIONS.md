@@ -75,13 +75,17 @@ Live example, and the reason this file exists.
 
 - `Rust-style types for C` -- accurate and limp. "Types" has no stakes in it.
 
-- `Rust-grade type checking for C` -- **current.** Keeps the phrase that carried
+- `Rust-grade type checking for C` -- Keeps the phrase that carried
   the energy; the noun it modifies is now something actually delivered.
+
+- `Rust-like type checking for C` -- **current.** Softer but not quite as much
+  of the energy.
 
 *Leaning:* current wording. But the underlying question generalizes and is not
 settled: **how much punch is accuracy worth?** The [Weak Points](docs/index.md)
 section bets heavily that candor *is* the marketing. If that bet is right, the
 tagline should be the most conservative claim on the site, not the loosest.
+
 
 ### Should the non-memory-safety caveat appear above the fold?
 

@@ -11,7 +11,7 @@ permalink: /
   <img src="{{ '/assets/images/needful-banner.jpg' | relative_url }}"
        alt="Needful (C &amp; C++): Need(T), Sink(T)"
        width="1536" height="1024">
-  <figcaption>Rust-grade type checking for C, at zero runtime cost.</figcaption>
+  <figcaption>Rust-like type checking for C, at zero runtime cost.</figcaption>
 </figure>
 
 <ul class="needful-pillars">

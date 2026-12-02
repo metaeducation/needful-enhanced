@@ -1,6 +1,6 @@
 title: Needful
 description: >
-  Single-header C library with Rust-grade type checking when built as C++.
+  Single-header C library with Rust-like type checking when built as C++.
   Option(T), Result(T), and comments that fail the build when they go stale.
   Your C stays C: zero runtime cost, no dependencies.
 
