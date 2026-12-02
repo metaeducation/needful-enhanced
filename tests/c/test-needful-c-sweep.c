@@ -292,17 +292,6 @@ void contra_out(Contra(int) out) { *out = 9; }
 int exact_in(Exact(int) v) { return v; }
 
 
-/*=== ENABLEABLE argument subsetting =====================================*/
-
-int enableable_plain(ENABLEABLE(int, v)) { return v; }
-
-int enableable_convertible(ENABLEABLE(int, v) ENABLE_IF_ARG_CONVERTIBLE_TO(int))
-    { return v; }
-
-int enableable_exact(ENABLEABLE(int, v) ENABLE_IF_EXACT_ARG_TYPE(int))
-    { return v; }
-
-
 /*=== global-scope commentary macros =====================================*/
 
 IMPOSSIBLE(sizeof(int) == 0);
@@ -399,10 +388,6 @@ int main(void) {
     inits_out(&out);    CHECK(out == 8);
     contra_out(&out);   CHECK(out == 9);
     CHECK(exact_in(11) == 11);
-
-    CHECK(enableable_plain(1) == 1);
-    CHECK(enableable_convertible(2) == 2);
-    CHECK(enableable_exact(3) == 3);
 
     CHECK(unreachable_scalar(COLOR_RED) == 1);
     unreachable_returns_void(1);

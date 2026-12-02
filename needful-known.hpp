@@ -16,24 +16,6 @@
 
 //=//// ENABLE IF FOR SAME TYPE ///////////////////////////////////////////=//
 //
-// This is useful for SFINAE (Substitution Failure Is Not An Error), as a
-// very common pattern.  It's variadic, so you can use it like:
-//
-//   ENABLE_IF_EXACT_ARG_TYPE(TypeOne, TypeTwo)
-//   INLINE bool operator==(const TypeThree& three, T&& t) = delete;
-//
-// Written out long form that would look like:
-//
-//    template <
-//        typename T,
-//        typename std::enable_if<
-//            std::is_same<T, TypeOne>::value
-//            or std::is_same<T, TypeTwo>::value
-//        >::type* = nullptr
-//     >
-//     INLINE bool operator==(const TypeThree& three, T&& t) = delete;
-//
-// You can use this with code that runs in C or C++.
 
 template <typename T, typename... Allowed>
 struct IsSameAny;
@@ -48,20 +30,6 @@ struct IsSameAny<T, First, Rest...> {
 template <typename T>
 struct IsSameAny<T>
   { static constexpr bool value = false; };
-
-
-#undef ENABLE_IF_EXACT_ARG_TYPE
-#define ENABLE_IF_EXACT_ARG_TYPE(...) \
-    template <typename T, needful::enable_if_t< \
-        needful::IsSameAny<T, __VA_ARGS__>::value>* = nullptr>
-
-#undef DISABLE_IF_EXACT_ARG_TYPE
-#define DISABLE_IF_EXACT_ARG_TYPE(...) \
-    template <typename T, typename needful::enable_if_t< \
-        not needful::IsSameAny<T, __VA_ARGS__>::value>* = nullptr>
-
-#undef ENABLEABLE
-#define ENABLEABLE(T, name)  T name
 
 
 //=//// CONVERTIBLE ARGUMENT TYPES ////////////////////////////////////////=//
@@ -80,19 +48,6 @@ struct IsConvertibleAny<T, First, Rest...> {
 template <typename T>
 struct IsConvertibleAny<T>
   { static constexpr bool value = false; };
-
-
-#undef ENABLE_IF_ARG_CONVERTIBLE_TO
-#define ENABLE_IF_ARG_CONVERTIBLE_TO(...) \
-    template <typename T, needful::enable_if_t< \
-        needful::IsConvertibleAny<T, __VA_ARGS__>::value>* = nullptr>
-
-#undef DISABLE_IF_ARG_CONVERTIBLE_TO
-#define DISABLE_IF_ARG_CONVERTIBLE_TO(...) \
-    template <typename T, needful::enable_if_t< \
-        not needful::IsConvertibleAny<T, __VA_ARGS__>::value>* = nullptr>
-
-// Uses same ENABLEABLE()
 
 
 //=//// TYPE ENSURING HELPER //////////////////////////////////////////////=//
