@@ -463,6 +463,17 @@ The first two rows are why Needful's pitch is *"C for production, C++ for
 stronger checks"* rather than *"C is enough"*. If you never run a checked C++
 build, `Result(T)` is documentation with a propagation mechanism attached.
 
+### A dropped result can leave a pending failure {#dropped-result}
+
+If a call fails and its `Result(T)` is discarded, the error remains in the
+failure slot. With the default assertion hook, a subsequent
+`return_if_failed` checks that the slot is empty before making its call.
+Under `NDEBUG`, that assertion is compiled out. A successful call leaves
+the slot alone, so the macro's check after the call can propagate the
+earlier error as if the successful call had failed. A custom
+`NEEDFUL_ASSERT_HOOK` that remains active under `NDEBUG` can still diagnose
+the pending error at the pre-call check.
+
 ### Why `Result(T)` can't borrow `Fallible(T)`'s C-mode trick {#no-c-mustuse}
 
 [`Fallible(T)`](/fallible#enforcement) *does* get checking in a plain C build,
