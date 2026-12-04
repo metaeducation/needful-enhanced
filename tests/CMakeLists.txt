@@ -15,6 +15,10 @@
 #
 
 cmake_minimum_required(VERSION 3.14)
+if(POLICY CMP0092)
+    # Let the strict-warning targets select /W4 without CMake adding /W3.
+    cmake_policy(SET CMP0092 NEW)
+endif()
 project(needful_tests C CXX)  # C too: needful.h must build as plain C
 
 # CI builds the suite once per standard (see ci.yml).  11 is the floor.
