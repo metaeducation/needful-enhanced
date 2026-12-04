@@ -200,15 +200,31 @@ the two vocabularies.
 Needful uses C11's official `_Static_assert(cond, "message")` automatically
 when compiling as C11 or newer.
 
-The problem is pre-C11 C: there is no portable, reliable replacement. Older
-tricks -- such as `typedef int sa[-1]` on false conditions -- only work at
-file or function scope, not inside expressions, and produce cryptic errors.
-Compiler and standard edge cases are too numerous to paper over cleanly.
+The problem is pre-C11 C. The classic shim is an array typedef whose size
+goes negative when the condition is false:
 
-So Needful intentionally does not provide a pre-C11 shim. In pre-C11 C,
-`STATIC_ASSERT` is a no-op; in C11+ it maps to `_Static_assert`; and any C++
-build enforces it with `static_assert`. Run the C++ build in CI if you need
-strong compile-time checking on older C toolchains.
+```c
+typedef int sa[(cond) ? 1 : -1];
+```
+
+That only works if `cond` is a constant expression. If it isn't -- a typo, a
+`const int` variable, a function call -- then inside a function C99 reads the
+typedef as a variable-length array, and GCC accepts that in C89 mode too, as
+an extension. The "assertion" then compiles and checks nothing. A shim that
+quietly does nothing in exactly the case where you made a mistake is worse
+than none: it suggests a check that isn't there.
+
+(It has smaller problems too: C89 wants block-scope typedefs before any
+statements, and GCC's `-Wunused-local-typedefs` flags every use.)
+
+`STATIC_FAIL` does fall back to this trick pre-C11, because its size is the
+literal `-1`, which is always constant. Nothing about its argument can turn
+it into a VLA, so it is always a hard error (just without the message).
+
+So Needful intentionally does not provide a pre-C11 `STATIC_ASSERT` shim. In
+pre-C11 C, `STATIC_ASSERT` is a no-op; in C11+ it maps to `_Static_assert`;
+and any C++ build enforces it with `static_assert`. Run the C++ build in CI
+if you need strong compile-time checking on older C toolchains.
 
 ---
 
