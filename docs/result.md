@@ -612,6 +612,18 @@ checks that you handled the result rather than silently discarding it.
 > been rejected (see [P0146R0](https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2015/p0146r0.html)).
 > `None` is Needful's practical workaround.
 
+## Returning a struct on failure {#result-struct}
+
+In C, `Result(MyStruct)` expands to `MyStruct`. The failure branches in
+`return_fail` and `return_if_failed` return the integer constant `0`, which
+C cannot convert to a struct. Use `return_fail_struct(MyStruct, error)`
+to signal a failure and `return_if_failed_struct(MyStruct, stmt)` to
+propagate one from a function returning `Result(MyStruct)`. Both return a
+zero-initialized struct payload on failure.
+
+The typed forms work in C and C++. In enhanced C++, the ordinary forms also
+work because the failure sentinel value-initializes the wrapper's payload.
+
 ## Related
 
 - [Operator Precedence](/precedence) -- why the `Result` call must come last in the statement

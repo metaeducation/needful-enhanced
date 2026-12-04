@@ -127,6 +127,20 @@ Result(int) propagates_failure(void) {
     return a;  /* not reached */
 }
 
+static const char g_pair_failure[] = "negative pair input";
+
+static Result(Pair) result_pair(int x) {
+    if (x < 0)
+        return_fail_struct(Pair, g_pair_failure);
+    Pair pair = {x, x + 1};
+    return pair;
+}
+
+static Result(Pair) propagate_pair(int x) {
+    return_if_failed_struct(Pair, Pair pair = result_pair(x));
+    return pair;
+}
+
 int catches_failure(void) {
     int out = 1;
     double_if_positive(-1) catch_if_failed (const char* e) {
@@ -413,6 +427,23 @@ int main(void) {
     assert_not_failed (result_none(1));
     assert_not_failed (int* rp = result_pointer(1));
     CHECK(rp == &g_value);
+
+    const char* pair_error = nullptr;
+    Pair failed_pair = result_pair(-1) catch_if_failed (const char* e) {
+        pair_error = e;
+    }
+    CHECK(pair_error == g_pair_failure);
+    CHECK(failed_pair.a == 0 && failed_pair.b == 0);
+
+    pair_error = nullptr;
+    failed_pair = propagate_pair(-1) catch_if_failed (const char* e) {
+        pair_error = e;
+    }
+    CHECK(pair_error == g_pair_failure);
+    CHECK(failed_pair.a == 0 && failed_pair.b == 0);
+
+    assert_not_failed (Pair pair = propagate_pair(10));
+    CHECK(pair.a == 10 && pair.b == 11);
 
     CHECK(uses_return_if_none(1) == &g_value);
     CHECK(uses_return_if_none(0) == nullptr);
