@@ -128,23 +128,19 @@ Result(int) propagates_failure(void) {
 }
 
 int catches_failure(void) {
-    int out = 0;
+    int out = 1;
     double_if_positive(-1) catch_if_failed (const char* e) {
         USED(e);
         out = -1;
-    } else {
-        out = 1;
     }
     return out;
 }
 
 int catches_success(void) {
-    int out = 0;
-    double_if_positive(10) catch_if_failed (const char* e) {
+    int out;
+    out = double_if_positive(10) catch_if_failed (const char* e) {
         USED(e);
         out = -1;
-    } else {
-        out = 1;
     }
     return out;
 }
@@ -412,7 +408,7 @@ int main(void) {
 
     CHECK(extract_failure(propagates_failure()) != nullptr);
     CHECK(catches_failure() == -1);
-    CHECK(catches_success() == 1);
+    CHECK(catches_success() == 20);
 
     assert_not_failed (result_none(1));
     assert_not_failed (int* rp = result_pointer(1));

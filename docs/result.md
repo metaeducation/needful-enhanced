@@ -146,27 +146,43 @@ derived spelling cannot, since it only tests for one.
 
 ## The `catch_if_failed` Syntax
 
-The most ergonomic pattern -- `needful_catch_if_failed` (shorthand:
-`catch_if_failed`) -- attaches naturally to an expression and allows an
-`else` clause:
+`needful_catch_if_failed` (shorthand `catch_if_failed`) attaches a failure
+handler to an expression:
 
 ```c
 int result = Some_Func(30) catch_if_failed (Error* e) {
     printf("caught: %s\n", e->message);
     result = -1;
-} else {
-    printf("success!\n");
 }
 ```
 
 This is standard C99. `needful_catch_if_failed` expands into a `for` loop that
-runs exactly once, scoping the error variable to the block.
+runs once on failure, scoping the error variable to the block. An `else`
+immediately after the handler is a compile error.
+
+### Enclosing branches and loops need braces {#catch-needs-braces}
+
+Brace an enclosing branch or loop that uses this syntax:
+
+```c
+if (flag) {
+    Some_Func(30) catch_if_failed (Error* e) {
+        printf("caught: %s\n", e->message);
+    }
+} else {
+    printf("skipped\n");
+}
+```
+
+Without the outer braces, only the call is conditional. The failure check
+still runs when `flag` is false. The [scope guard](#scope-guard) used by
+`return_if_failed` must come before the call. The postfix macro expands after
+it, so it cannot enforce these braces.
 
 ### The handler is a loop body: no `break` or `continue` {#catch-is-a-loop}
 
-That `for` is the one place the trick leaks. It is a real loop as far as the
-compiler is concerned, so a `break` or `continue` written in the handler (or in
-its `else`) belongs to *it*, and not to a loop of yours that encloses it:
+The generated `for` is a real loop. A `break` or `continue` written directly
+in the handler targets that generated loop:
 
 ```c
 while (More_Items()) {
@@ -189,7 +205,7 @@ loop, fell through to the retry instead, and hung the interpreter.
 
 Since the compiler can't be the guard, there is a lint that is:
 `tools/check-catch-break.py` in the needful-enhanced repository. It flags a
-`break` or `continue` in a handler (or its `else`) unless a loop or `switch`
+`break` or `continue` in a handler unless a loop or `switch`
 nested in the handler owns it, and takes `--alias` for project spellings:
 
     python tools/check-catch-break.py --alias except src/
@@ -387,8 +403,8 @@ and the reason is more interesting than "nobody got around to it."
 
 ### How the scoping trick works
 
-To scope the error variable and allow an optional `else` block to attach
-seamlessly in standard C, `catch_if_failed` introduces a `for` loop. A `for`
+To scope the error variable in standard C, `catch_if_failed` introduces a
+`for` loop. A `for`
 is the only statement in C99 that can both declare a variable and scope it to
 the statement that follows. The catch is that the loop needs its own
 "have I run yet?" state, and one `for` can only declare variables that share a
@@ -398,16 +414,15 @@ base type -- the caller's. So the state is built out of that type:
 for (Error* e = Needful_Get_Failure(),
         *_needful_slot_ = NULL,     /* an Error*, never dereferenced */
         **_needful_once_ = NULL;    /* an Error**, null until one pass ran */
-        !_needful_once_; _needful_once_ = &_needful_slot_)
-    if (Needful_Test_And_Clear_Failure())
-        /* { error body } */
-    else
-        /* { success body } */
+        !_needful_once_ && Needful_Test_And_Clear_Failure();
+        _needful_once_ = &_needful_slot_)
+    /* { error body } */
 ```
 
-`_needful_once_` starts null, the body runs, and then it is pointed at
+`_needful_once_` starts null, the condition tests and clears the failure, and
+the body runs if there was a failure. The increment then points it at
 `_needful_slot_` -- an ordinary, well-defined address-of -- which ends the
-loop. The block runs exactly once, with `e` scoped to it like a normal `if`
+loop. The block runs at most once, with `e` scoped to it like a normal `if`
 block. No `<stdbool.h>`, no extra `int` declared in the caller's scope.
 
 *(Note: An earlier iteration used one helper instead of two:*
@@ -416,11 +431,6 @@ block. No `<stdbool.h>`, no extra `int` declared in the caller's scope.
 needs `sizeof(Error)`, so it would not compile at all when the error type was
 opaque (declared but not defined) -- the common case for a library's error
 handle. Taking an address needs neither.)*
-
-*(Note: A two-loop design with a separate `int _done_` flag in an outer loop
-avoids the pointer trick, but makes the* [`break` hazard](#catch-is-a-loop)
-*worse: a `break` exits only the inner loop, the outer one re-enters it, and
-the `else` body then runs after the error body has.)*
 
 ## Which builds actually check this {#enforcement}
 
@@ -750,11 +760,14 @@ int main() {
 
     int i;
     for (i = 0; i < 4; ++i) {
-        int h = half(i) catch_if_failed (OpaqueError* e) {
+        int h;
+        h = half(i) catch_if_failed (OpaqueError* e) {
             assert(e == (OpaqueError*)&g_something);
             ++handled;
-            break;  // exits the catch only: the `for` carries on!
-        } else {
+            if (i == 1)
+                break;  // exits the catch only: the outer `for` carries on!
+        }
+        if (i % 2 == 0) {
             assert(h == i / 2);
             ++succeeded;
         }

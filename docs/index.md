@@ -433,24 +433,20 @@ Result(int) Connect(const char* text) {
 }
 
 int main() {
-    int connected = 0;
     int failed = 0;
 
-    Connect("8080") catch_if_failed (const char* e) {
+    int connected = Connect("8080") catch_if_failed (const char* e) {
         NEEDFUL_UNUSED(e);
         ++failed;
-    } else {
-        ++connected;
     }
+    assert(connected == 1 && failed == 0);
 
     Connect("http") catch_if_failed (const char* e) {
         assert(strcmp(e, "port must be a number") == 0);
         ++failed;
-    } else {
-        ++connected;
     }
 
-    assert(connected == 1 and failed == 1);
+    assert(failed == 1);
     return 0;
 }
 ```
