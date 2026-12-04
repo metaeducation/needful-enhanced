@@ -106,21 +106,6 @@ void test_except_catches_error() {
     assert(not Needful_Get_Failure());  // error was cleared by except
 }
 
-void test_except_else_clause() {
-    bool else_ran = false;
-    bool except_ran = false;
-
-    maybe_fail(false) except (const char* e) {
-        NEEDFUL_UNUSED(e);
-        except_ran = true;
-    } else {
-        else_ran = true;
-    }
-    assert(else_ran);
-    assert(not except_ran);
-}
-
-
 //=//// assume: ASSERT NO FAILURE (debug check) ///////////////////////////=//
 
 void test_assume_success() {
@@ -155,12 +140,10 @@ Result(const char*) maybe_string(bool fail_it) {
 void test_result_pointer() {
     {
         const char* s = nullptr;
-        maybe_string(false) except (const char* e) {
+        s = maybe_string(false) except (const char* e) {
             NEEDFUL_UNUSED(e);
-        } else {
-            // result needs to be extracted via assume/trap when successful
+            assert(false);
         }
-        assume (s = maybe_string(false));
         assert(s != nullptr);
     }
 
@@ -176,7 +159,6 @@ int main() {
     test_trap_propagates();
     test_except_success();
     test_except_catches_error();
-    test_except_else_clause();
     test_assume_success();
     test_rescue_clears_error();
     test_rescue_no_error();

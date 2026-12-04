@@ -112,7 +112,7 @@ def owners_between(text, body_open, pos):
 
 
 def handler_bodies(text, names):
-    """Yield (name, body_open, body_close) for each handler, and its `else`."""
+    """Yield (name, body_open, body_close) for each handler."""
     call = re.compile(r'\b(' + '|'.join(map(re.escape, names)) + r')\s*\(')
     for m in call.finditer(text):
         line_start = text.rfind('\n', 0, m.start()) + 1
@@ -130,23 +130,14 @@ def handler_bodies(text, names):
                     break
             i += 1
 
-        while True:  # the handler, then any `else` that attaches to it
-            j = i + 1
-            while j < len(text) and text[j].isspace():
-                j += 1
-            if j >= len(text) or text[j] != '{':
-                break
-            close = matching_brace(text, j)
-            if close is None:
-                break
+        j = i + 1
+        while j < len(text) and text[j].isspace():
+            j += 1
+        if j >= len(text) or text[j] != '{':
+            continue
+        close = matching_brace(text, j)
+        if close is not None:
             yield (m.group(1), j, close)
-
-            k = close + 1
-            while k < len(text) and text[k].isspace():
-                k += 1
-            if not re.match(r'else\b(?!\s*if\b)', text[k:]):
-                break
-            i = k + len('else') - 1
 
 
 def check_file(path, names, jumps):
