@@ -221,6 +221,22 @@ statements, and GCC's `-Wunused-local-typedefs` flags every use.)
 literal `-1`, which is always constant. Nothing about its argument can turn
 it into a VLA, so it is always a hard error (just without the message).
 
+A shim that can't degrade is possible. A bit-field width must be a constant,
+so a false or non-constant condition fails either way:
+
+```c
+extern int (*needful_static_assert_123(void))[sizeof(struct {
+    unsigned int needful_bit_ : (cond) ? 1 : -1;
+})];
+```
+
+But it is a strange thing to expand at every use: a function declaration
+that is never defined, sized by a struct defined inside `sizeof`. It needs a
+unique name per line to keep `-Wredundant-decls` quiet, and it trips
+`-Wnested-externs`, `-Wc++-compat`, and MSVC's C4116. That is a lot of
+weirdness for builds that Needful already expects to be checked another way:
+the C++ build is the point of using it.
+
 So Needful intentionally does not provide a pre-C11 `STATIC_ASSERT` shim. In
 pre-C11 C, `STATIC_ASSERT` is a no-op; in C11+ it maps to `_Static_assert`;
 and any C++ build enforces it with `static_assert`. Run the C++ build in CI
