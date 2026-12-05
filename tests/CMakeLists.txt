@@ -240,6 +240,28 @@ add_test(
 )
 
 
+# * catch-lint -- tools/check-catch-break.py is the only diagnostic for a
+#   `break` in a catch_if_failed handler, or a catch that is the unbraced body
+#   of a branch or loop (no compiler can see either).  Run it on a fixture
+#   that holds one of each case, and require exactly the expected count:
+#   too few is a missed case, too many is a false positive.
+
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_FOUND)
+    add_test(
+        NAME catch-lint
+        COMMAND
+            "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../tools/check-catch-break.py"
+            --alias except
+            "${CMAKE_CURRENT_SOURCE_DIR}/lint/catch-fixture.c"
+    )
+    set_tests_properties(catch-lint PROPERTIES
+        PASS_REGULAR_EXPRESSION "\n6 found\\."  # overrides the exit code
+    )
+endif()
+
+
 #=[ C BUILD TESTS ]===========================================================
 #
 # Every other test here compiles as C++ with NEEDFUL_CPP_ENHANCED=1.  These

@@ -179,6 +179,20 @@ still runs when `flag` is false. The [scope guard](#scope-guard) used by
 `return_if_failed` must come before the call. The postfix macro expands after
 it, so it cannot enforce these braces.
 
+An unbraced loop is the worse case. The call repeats, but the handler runs
+once, after the loop has finished:
+
+```c
+while (More_Items())
+    Process_Item() catch_if_failed (Error* e) {  // WRONG: not in the loop
+        Log(e);
+    }
+```
+
+GCC's `-Wmisleading-indentation` (part of `-Wall`) notices some of these, but
+only when the layout happens to give it away. The
+[lint described below](#catch-is-a-loop) flags every one.
+
 ### The handler is a loop body: no `break` or `continue` {#catch-is-a-loop}
 
 The generated `for` is a real loop. A `break` or `continue` written directly
@@ -206,7 +220,9 @@ loop, fell through to the retry instead, and hung the interpreter.
 Since the compiler can't be the guard, there is a lint that is:
 `tools/check-catch-break.py` in the needful-enhanced repository. It flags a
 `break` or `continue` in a handler unless a loop or `switch`
-nested in the handler owns it, and takes `--alias` for project spellings:
+nested in the handler owns it. It also flags a catch that is the
+[unbraced body](#catch-needs-braces) of an `if`, `else` or loop. It takes
+`--alias` for project spellings:
 
     python tools/check-catch-break.py --alias except src/
 
