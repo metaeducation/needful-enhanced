@@ -195,13 +195,13 @@ the two vocabularies.
 
 ---
 
-## Why is there no `STATIC_ASSERT` shim for pre-C11 C? {#static-assert-c-noop}
+## How does `STATIC_ASSERT` work in pre-C11 C? {#static-assert-pre-c11}
 
 Needful uses C11's official `_Static_assert(cond, "message")` automatically
-when compiling as C11 or newer.
+when compiling as C11 or newer, and `static_assert` in any C++ build.
 
-The problem is pre-C11 C. The classic shim is an array typedef whose size
-goes negative when the condition is false:
+Pre-C11 C has neither, so it needs a shim. The classic one is an array
+typedef whose size goes negative when the condition is false:
 
 ```c
 typedef int sa[(cond) ? 1 : -1];
@@ -209,22 +209,53 @@ typedef int sa[(cond) ? 1 : -1];
 
 That only works if `cond` is a constant expression. If it isn't -- a typo, a
 `const int` variable, a function call -- then inside a function C99 reads the
-typedef as a variable-length array, and GCC accepts that in C89 mode too, as
-an extension. The "assertion" then compiles and checks nothing. A shim that
-quietly does nothing in exactly the case where you made a mistake is worse
-than none: it suggests a check that isn't there.
+typedef as a variable-length array, and GCC and Clang accept that in C89 mode
+too, as an extension. The "assertion" then compiles and checks nothing. A shim
+that quietly does nothing in exactly the case where you made a mistake is
+worse than none: it suggests a check that isn't there. Needful does not use
+it where VLAs exist.
 
-(It has smaller problems too: C89 wants block-scope typedefs before any
-statements, and GCC's `-Wunused-local-typedefs` flags every use.)
+A bit-field width has no such escape. It must be an integer constant
+expression, and there is no variable-length bit-field for it to turn into. So
+that is what Needful's shim is built on:
 
-`STATIC_FAIL` does fall back to this trick pre-C11, because its size is the
-literal `-1`, which is always constant. Nothing about its argument can turn
-it into a VLA, so it is always a hard error (just without the message).
+```c
+extern int (*needful_static_assert_(void))[sizeof(struct {
+    unsigned int needful_bit_ : (cond) ? 1 : -1;
+})];
+```
 
-So Needful intentionally does not provide a pre-C11 `STATIC_ASSERT` shim. In
-pre-C11 C, `STATIC_ASSERT` is a no-op; in C11+ it maps to `_Static_assert`;
-and any C++ build enforces it with `static_assert`. Run the C++ build in CI
-if you need strong compile-time checking on older C toolchains.
+A false condition gives a negative width, and a non-constant one is rejected
+as not constant. Either way the build stops. The wrapping declares a function
+and never defines or calls it, so nothing is emitted, nothing is unused, and
+the same declaration may be repeated -- which means it needs no per-line
+unique name, and works at file scope and block scope alike.
+
+Three things to know:
+
+- **No message.** As with `STATIC_FAIL`, there is nowhere to put one. The
+  error names `needful_bit_` or `needful_static_assert_`, and points at the
+  line.
+
+- **"Constant" means constant in C.** `const int k = 3;` is not a constant
+  expression in C, so `STATIC_ASSERT(k == 3)` is an error here -- as it is
+  with C11's `_Static_assert`. (Clang folds some of these as an extension. It
+  still rejects the false ones.)
+
+- **MSVC uses the array typedef.** MSVC's C compiler has no variable-length
+  arrays, so there the array trick cannot degrade and is a hard error for
+  non-constant conditions too. It is used because the bit-field form trips
+  warning C4116 at `/W4`. Note that MSVC's *default* C mode defines no
+  `__STDC_VERSION__`, so this is the path it takes unless you pass
+  `/std:c11` or later.
+
+`-Wc++-compat` warns about a type defined inside `sizeof`. That flag is not
+in `-Wall` or `-Wextra`; if you use it on a pre-C11 C build, that build will
+see the warning at each `STATIC_ASSERT`.
+
+`STATIC_FAIL` keeps the array trick pre-C11, because its size is the literal
+`-1`, which is always constant. Nothing about its argument can turn it into a
+VLA.
 
 ---
 

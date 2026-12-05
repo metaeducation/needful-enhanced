@@ -275,6 +275,46 @@ set_tests_properties(test-corrupt-assert-fires PROPERTIES
     TIMEOUT 30  # a must-abort test that hangs means a dialog got through
 )
 
+# * static-assert-pre-c11 checks the STATIC_ASSERT shim used where C has no
+#   _Static_assert.  The file must compile clean with no case selected, and
+#   must FAIL to compile for each numbered case.  Cases 3 to 5 pass a
+#   non-constant condition, which an array-typedef shim would wave through
+#   as a variable-length array.
+#
+#   The compiler is invoked directly so the standard is pinned below C11
+#   whatever CMAKE_C_STANDARD says.  MSVC's default C mode is the pre-C11 one
+#   (it defines no __STDC_VERSION__), so it takes no standard flag.
+
+if(MSVC)
+    set(NEEDFUL_PRE_C11_FLAGS /nologo /TC /W4 /WX /Zs)
+    set(NEEDFUL_PRE_C11_INCLUDE "/I")
+else()
+    set(NEEDFUL_PRE_C11_FLAGS
+        -std=c99 -Wall -Wextra -Wpedantic -Werror -fsyntax-only)
+    set(NEEDFUL_PRE_C11_INCLUDE "-I")
+endif()
+
+add_test(
+    NAME static-assert-pre-c11
+    COMMAND
+        "${CMAKE_C_COMPILER}" ${NEEDFUL_PRE_C11_FLAGS}
+        "${NEEDFUL_PRE_C11_INCLUDE}${NEEDFUL_H_DIR}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/c/test-static-assert-pre-c11.c"
+)
+
+foreach(sa_case 1 2 3 4 5)
+    add_test(
+        NAME "negative-static-assert-pre-c11-${sa_case}"
+        COMMAND
+            "${CMAKE_C_COMPILER}" ${NEEDFUL_PRE_C11_FLAGS}
+            "${NEEDFUL_PRE_C11_INCLUDE}${NEEDFUL_H_DIR}"
+            "-DNEEDFUL_SA_CASE=${sa_case}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/c/test-static-assert-pre-c11.c"
+    )
+    set_tests_properties("negative-static-assert-pre-c11-${sa_case}"
+        PROPERTIES WILL_FAIL TRUE)
+endforeach()
+
 
 #=[ POSITIVE TESTS ]==========================================================
 #

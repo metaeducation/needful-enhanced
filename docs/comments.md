@@ -92,7 +92,7 @@ uppercased and have slightly different expansion:
 ## `STATIC_ASSERT` and Friends
 
 ```c
-STATIC_ASSERT(sizeof(int) == 4);       // C++ build: compile error if false
+STATIC_ASSERT(sizeof(int) == 4);       // compile error if false
 STATIC_ASSERT_LVALUE(variable);        // error if variable is not an lvalue
 STATIC_IGNORE(expr);                   // validate expression, discard result
 STATIC_FAIL("path is unreachable");    // always fails (marks unreachable paths)
@@ -102,9 +102,10 @@ STATIC_FAIL("path is unreachable");    // always fails (marks unreachable paths)
 no `_Static_assert`, so it falls back to a negative-size array typedef: still a
 hard error, but the message itself is lost, since there is nowhere to put it.
 
-`STATIC_ASSERT()` is enforced in C++ builds and in C11 or later. In pre-C11 C
-it is a no-op, so do not rely on it as your only check of an invariant that
-matters.
+`STATIC_ASSERT()` is enforced in every build. C++ and C11 or later use the
+language's own static assertion. Pre-C11 C uses a shim that is still a hard
+error, for a false condition and for a non-constant one, but has no message.
+See [how the shim works](/faq#static-assert-pre-c11).
 
 ## Example: Self-Documenting Loop
 

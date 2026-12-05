@@ -44,6 +44,13 @@ Any future must-abort test should follow the same pattern rather than reaching
 for `WILL_FAIL`.  (`WILL_FAIL` remains correct for the negative *compile*
 tests, where the compiler really does return a non-zero exit code.)
 
+`test-static-assert-pre-c11.c` covers `STATIC_ASSERT` where C has no
+`_Static_assert`.  It is compiled at `-std=c99` (MSVC: its default C mode)
+once with no case selected, which must succeed without warnings, and once per
+numbered case, each of which must fail.  The cases that earn their keep are
+the non-constant conditions: an array-typedef shim compiles those as a
+variable-length array and checks nothing.
+
 CI additionally compiles the sweep at `-std=c99`, `c11`, and `c17` with
 `-Wall -Wextra -Wpedantic`, because a single standard can hide a portability
 problem (a C99 compound literal, say, that C89 rejects).
