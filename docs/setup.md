@@ -295,6 +295,68 @@ C++ and C23 already have `nullptr` as a keyword, and are left alone. Define
 way. Needful's own macros use `NEEDFUL_NULLPTR` internally, so they work
 either way.
 
+## Shorthands and C++ Standard Headers {#shorthands-std-headers}
+
+The shorthands are macros, and macros don't respect scope. Two of them are
+also names that the C++ standard library uses for its own members:
+
+| Shorthand | Group | Collides with |
+|---|---|---|
+| `none` | `OPTION` | `std::bitset::none()`, `std::locale::none`, `std::money_base::none`, `std::filesystem::perms::none` |
+| `Init` | `CONTRA` | `std::ios_base::Init` |
+
+So a C++ standard header included *after* `needful.h` with shorthands on
+fails to compile, with errors that point deep inside the standard library
+and at `needful_none` or `NeedfulInit` -- nothing that suggests the cause.
+`<iostream>` hits both names. So do most headers that reach `<ios>`,
+`<locale>` or `<bitset>`, which with libc++ includes `<vector>`, `<map>` and
+`<functional>`.
+
+This only concerns C++ translation units (your checked build, or C++ files
+that share a header with your C). C standard headers don't use either name.
+
+**Include the standard headers first.** That is the fix: once a header has
+been read, a later macro can't reach into it.
+
+<!-- doctest: positive-test -->
+```cpp
+#include <iostream>  // standard headers first...
+#include <bitset>
+
+#ifdef __cplusplus
+  #define NEEDFUL_CPP_ENHANCED  1
+#endif
+#define NEEDFUL_DEFINE_ALL_SHORTHANDS  1
+#include "needful.h"  // ...then Needful
+
+int main() {
+    Option(const char*) name = none;
+    std::bitset<4> bits;  // fine: <bitset> was already parsed
+    if (not name and bits.count() == 0)
+        std::cout << "";
+    return 0;
+}
+```
+
+The standard library's own uses are then safe, but yours are not: after
+`needful.h`, writing `bits.none()` or `std::ios_base::Init` yourself still
+runs into the macro. If you need one of those, or can't control the include
+order, drop the shorthand and use the long spelling:
+
+```c
+#include "needful.h"
+#undef none  // write needful_none instead
+#undef Init  // write NeedfulInit(T) instead
+```
+
+Turning off a whole group (`NEEDFUL_OPTION_SHORTHANDS` or
+`NEEDFUL_CONTRA_SHORTHANDS` set to `0`) also works, at the cost of the
+group's other names.
+
+The list above was found by including every C++17 standard header after
+`needful.h` with libc++ and with libstdc++. Other libraries, and your own
+dependencies, may use other shorthand names; the symptom will look the same.
+
 ## Verifying the Setup
 
 A quick smoke test -- if this compiles and runs, the enhancement layer is
