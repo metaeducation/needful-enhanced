@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """
-check-catch-break.py -- find `break` / `continue` that bind to catch_if_failed
+check-catch-break.py -- find catch_if_failed uses that no compiler diagnoses
+
+1. `break` / `continue` that bind to the handler
 
 `catch_if_failed (Error* e) { ... }` expands to a `for` loop that runs once
 (it's the only way to scope the declaration in C99).  So a `break` or
@@ -22,6 +24,26 @@ A `break` is fine if a `switch` or loop nested inside the handler owns it, and
 a `continue` is fine if a nested loop owns it.  Only braced bodies are
 understood (`for (...) break;` with no braces is not seen as owning it).
 
+2. a catch that is the unbraced body of a branch or loop
+
+The macro is postfix, so the caller's statement ends at the semicolon it
+supplies, and the handler is a *second* statement:
+
+    while (More())
+        Step() catch_if_failed (Error* e) {   // only `Step()` is in the loop
+            Log(e);                           // runs once, after the loop
+        }
+
+    if (flag)
+        Step() catch_if_failed (Error* e) {   // the check runs if !flag too
+            Log(e);
+        }
+
+The scope guard that makes this a compile error for return_if_failed has to
+come before the call, so a postfix macro can't carry it.  See:
+
+    https://needful.metaeducation.com/result#catch-needs-braces
+
 Usage:
 
     check-catch-break.py [--alias NAME]... [--jump NAME]... PATH [PATH...]
@@ -41,6 +63,17 @@ import sys
 EXTENSIONS = ('.c', '.h', '.cpp', '.hpp', '.cc', '.hh', '.inc')
 
 LOOP_WORDS = ('for', 'while', 'do')
+
+
+JUMP = (
+    "`%s` in a `%s` handler exits the handler, not an enclosing loop "
+    "(use goto/return)  /result#catch-is-a-loop"
+)
+
+UNBRACED = (
+    "`%s` is the unbraced body of `%s`, so its handler is not part of that "
+    "statement (add braces)  /result#catch-needs-braces"
+)
 
 
 def blank_comments_and_strings(src):
@@ -112,7 +145,7 @@ def owners_between(text, body_open, pos):
 
 
 def handler_bodies(text, names):
-    """Yield (name, body_open, body_close) for each handler."""
+    """Yield (name, use_pos, body_open, body_close) for each handler."""
     call = re.compile(r'\b(' + '|'.join(map(re.escape, names)) + r')\s*\(')
     for m in call.finditer(text):
         line_start = text.rfind('\n', 0, m.start()) + 1
@@ -137,7 +170,36 @@ def handler_bodies(text, names):
             continue
         close = matching_brace(text, j)
         if close is not None:
-            yield (m.group(1), j, close)
+            yield (m.group(1), m.start(), j, close)
+
+
+BRANCH_HEAD = re.compile(r'(?:(if|while|for|switch)\s*\(|(else|do)\b)')
+
+
+def statement_start(text, pos):
+    """Offset where the statement containing pos begins."""
+    depth = 0
+    i = pos - 1
+    while i >= 0:
+        c = text[i]
+        if c == ')':
+            depth += 1
+        elif c == '(':
+            depth -= 1
+        elif depth <= 0 and c in ';{}':
+            break  # `;` inside for (...) parens has depth > 0, so is skipped
+        i -= 1
+    return i + 1
+
+
+def unbraced_owner(text, pos):
+    """'if', 'while', ... if the statement holding pos is its unbraced body."""
+    head = text[statement_start(text, pos):pos]
+    head = re.sub(r'^[ \t]*#[^\n]*$', '', head, flags=re.MULTILINE)  # #endif
+    m = BRANCH_HEAD.match(head.lstrip())
+    if not m:
+        return None
+    return m.group(1) or m.group(2)
 
 
 def check_file(path, names, jumps):
@@ -148,7 +210,12 @@ def check_file(path, names, jumps):
     jump = re.compile(r'\b(' + '|'.join(map(re.escape, words)) + r')\b\s*;')
 
     found = []
-    for name, body_open, body_close in handler_bodies(text, names):
+    for name, use_pos, body_open, body_close in handler_bodies(text, names):
+        owner = unbraced_owner(text, use_pos)
+        if owner:
+            line = text.count('\n', 0, use_pos) + 1
+            found.append((line, UNBRACED % (name, owner)))
+
         for m in jump.finditer(text, body_open, body_close):
             owners = owners_between(text, body_open, m.start())
             in_loop = any(o in LOOP_WORDS for o in owners)
@@ -161,8 +228,8 @@ def check_file(path, names, jumps):
                 continue  # a nested switch owns `break` (not `continue`!)
 
             line = text.count('\n', 0, m.start()) + 1
-            found.append((line, word, name))
-    return found
+            found.append((line, JUMP % (word, name)))
+    return sorted(found)
 
 
 def main():
@@ -186,15 +253,12 @@ def main():
 
     total = 0
     for path in files:
-        for line, word, name in check_file(path, names, args.jump):
-            print(
-                "%s:%d: `%s` in a `%s` handler exits the handler, not an "
-                "enclosing loop (use goto/return)" % (path, line, word, name)
-            )
+        for line, message in check_file(path, names, args.jump):
+            print("%s:%d: %s" % (path, line, message))
             total += 1
 
     if total:
-        print("\n%d found.  See /result#catch-is-a-loop" % total)
+        print("\n%d found." % total)
         return 1
     return 0
 
