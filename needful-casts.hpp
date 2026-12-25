@@ -687,9 +687,72 @@ Hookable_Cast_Helper(const FromWrapperRef& from_wrapper)
     );
 }
 
+//=//// ImplicitCastBlocker: REJECT cast() WHERE NO CAST IS NEEDED ////////=//
+//
+// When NEEDFUL_CAST_REJECTS_IMPLICIT is on, cast() between raw pointers
+// refuses conversions that need no cast at all (or are no-ops), since
+// writing one usually signals a misunderstanding of what type you had.
+// generic_cast() does not go through this, so generic macros use that.
+//
+// 1. Casts to void* are exempt: printf("%p") and other variadic arguments
+//    get no implicit conversion, so cast(void*, p) is legitimately needed.
+//
+// 2. A static_assert in a class template fires once per instantiation, so
+//    with only <From, To> as parameters, every cast after the first one of
+//    the same types would go unreported.  Adding __LINE__ makes each call
+//    site its own instantiation.  (__LINE__ and not __COUNTER__, because
+//    __COUNTER__ inside an inline function in a header could differ between
+//    translation units, which violates the one-definition rule.)  Two bad
+//    casts of the same types on the same line number report once.
+//
+// 3. It's instantiated through sizeof() (NEEDFUL_DUMMY_INSTANCE), so no
+//    function or object is emitted, even in unoptimized builds.
+//
+template<typename FromRaw, typename To>
+struct ImplicitCastCheck {  // computed once per <From, To>
+    using From = remove_cv_t<remove_reference_t<FromRaw>>;  // T* const => T*
+    using ToBare = remove_cv_t<To>;
+
+    static const bool both_pointers =
+        std::is_pointer<From>::value and std::is_pointer<ToBare>::value;
+
+    static const bool to_void = both_pointers  // exempt [1]
+        and std::is_void<remove_cv_t<remove_pointer_t<ToBare>>>::value;
+
+    static const bool same = both_pointers and not to_void
+        and std::is_same<From, ToBare>::value;
+
+    static const bool same_modulo_const = both_pointers and not to_void
+        and not same
+        and std::is_same<
+            needful_constify_t(From), needful_constify_t(ToBare)
+        >::value;
+
+    static const bool implicit = both_pointers and not to_void
+        and not same and not same_modulo_const
+        and std::is_convertible<From, ToBare>::value;
+};
+
+template<typename FromRaw, typename To, int line>  // line per call site [2]
+struct ImplicitCastBlocker {
+  #if NEEDFUL_CAST_REJECTS_IMPLICIT
+    using Check = ImplicitCastCheck<FromRaw, To>;
+
+    static_assert(not Check::same,
+        "cast() not needed: same type (generic_cast() in generic code)");
+    static_assert(not Check::same_modulo_const,
+        "cast() not needed: types differ only in const (m_cast() to remove)");
+    static_assert(not Check::implicit,
+        "cast() not needed: implicit upcast (generic_cast() in generic code)");
+  #endif
+};
+
 #undef needful_lenient_hookable_cast
 #define needful_lenient_hookable_cast(T,expr) \
     (NEEDFUL_DUMMY_INSTANCE(needful::ValistCastBlocker<decltype(expr), T>), \
+        NEEDFUL_DUMMY_INSTANCE(  /* sizeof(), no codegen [3] */ \
+            needful::ImplicitCastBlocker<decltype(expr), T, __LINE__> \
+        ), \
         needful::Hookable_Cast_Helper<T>(expr))  // func: universal refs [A]
 
 

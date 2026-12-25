@@ -16,7 +16,7 @@ and in C++ builds they can run validation hooks.
 | Cast | Use For |
 |---|---|
 | `cast(T, expr)` | Safe default; runs debug-build validation hooks |
-| `generic_cast(T, expr)` | `cast()` that also accepts upcasts; for generic macros only ([detail](#generic-cast)) |
+| `generic_cast(T, expr)` | `cast()` that also accepts casts needing no cast (same type, upcast); for generic code only ([detail](#generic-cast)) |
 | `raw_cast(T, expr)` | Unhooked; data not yet valid (fresh `malloc()`, uninitialized) |
 | `fast_cast(T, expr)` | Unhooked; data is valid but hook overhead is unacceptable on hot path |
 | `m_cast(T, expr)` | Remove const: `const T*` → `T*` |
@@ -235,19 +235,20 @@ If you use clang-format with Needful syntax, see the
 
 ## `generic_cast` for Generic Macros {#generic-cast}
 
-A hook can restrict which types may be cast to a target, by defining `legal`
-(see Hooks, above). When it does, `cast()` rejects upcasts along with
-everything else not on the list:
+`cast()` refuses to do a cast that isn't needed. A cast you didn't need is
+usually a sign you misunderstood what type you had, and being told so is
+worth more than the convenience:
 
 ```cpp
 Derived* d = ...;
-Base* b = cast(Base*, d);   // ERROR: source type not accepted
-Base* b = d;                // what you meant: the conversion is implicit
+Base* b = cast(Base*, d);       // ERROR: an upcast, the conversion is implicit
+Base* b = d;                    // what you meant
+
+Derived* d2 = cast(Derived*, d);  // ERROR: already a Derived*
 ```
 
-That is deliberate. A cast you didn't need is usually a sign you
-misunderstood what type you had, and being told so is worth more than the
-convenience.
+There are two mechanisms behind this, described below: the general rule
+(`NEEDFUL_CAST_REJECTS_IMPLICIT`), and a hook's `legal` list.
 
 But a generic macro doesn't know what it was handed:
 
@@ -256,11 +257,12 @@ But a generic macro doesn't know what it was handed:
 ```
 
 If `n` is a `void*`, that is a cast worth checking. If it is a `Float*`, it is
-an upcast. The macro needs one spelling that accepts both, and that is
-`generic_cast()`:
+an upcast, and if it is a `Number*` it is no cast at all. The macro needs one
+spelling that accepts all of them, and that is `generic_cast()`:
 
-- An upcast (or a cast to the same type) is accepted without consulting the
-  hook's `legal` list. The hook's `Validate_Bits()` still runs.
+- A cast that needs no cast (same type, upcast, or only adding `const`) is
+  accepted. For class pointers the hook's `Validate_Bits()` still runs, and
+  the hook's `legal` list is not consulted.
 - Anything else behaves exactly like `cast()`: same legality check, same
   runtime validation.
 
@@ -268,6 +270,85 @@ Before this existed, the only option for such a macro was `c_cast()`, which
 gives up the hooks altogether.
 
 Don't use it where you know the types. `cast()` tells you more.
+
+### `NEEDFUL_CAST_REJECTS_IMPLICIT` {#cast-rejects-implicit}
+
+When this switch is on, `cast()` between raw pointers is a compile error if
+the source would convert to the target without a cast, or the cast is a
+no-op. It is on by default whenever `NEEDFUL_CPP_ENHANCED` is; define it to
+`0` before including `needful.h` to turn it off. C builds are unaffected,
+since every cast there is a plain `(T)(expr)`.
+
+Three kinds of cast are rejected, each with its own message:
+
+| Rejected | Example | Instead |
+|---|---|---|
+| Same type | `cast(Foo*, foo_ptr)` | drop the cast |
+| Differs only in `const` | `cast(Foo*, const_foo_ptr)` | `m_cast()` to remove `const`; drop the cast to add it |
+| Implicit upcast | `cast(Base*, derived_ptr)` | drop the cast |
+
+The rule applies to every type, not only those whose hook restricts `legal`,
+and at any depth of pointer (`T**` to `const T* const*` counts as implicit).
+
+Some things are deliberately left alone:
+
+- **Casts to `void*`.** Arguments to variadic functions get no implicit
+  conversion, so `printf("%p", cast(void*, p))` really does need its cast.
+- **Non-pointer targets.** `cast(int, some_size_t)` is implicitly
+  convertible, but it narrows, and the cast is there on purpose.
+- **Wrapped types** such as `Option(T*)`.
+- **`generic_cast()`**, which never goes through the check.
+
+#### Types that are only sometimes distinct
+
+The rule bites hardest where a type is its own type in some builds and an
+alias in others. A cast that is meaningful in one build is then a same-type
+cast in the other:
+
+- A standard typedef that happens to match: `uint8_t` is `unsigned char` on
+  every common platform, and `int64_t` is `long` on 64-bit Linux but
+  `long long` on macOS and Windows.
+- A codebase's own types that are distinct classes only in checking builds
+  (a subclass hierarchy, or a pointer wrapper), and plain typedefs otherwise.
+
+There are three ways to deal with one of these:
+
+1. **Use `generic_cast()`.** It says "this cast may or may not be needed,
+   depending on what the types turn out to be", which is exactly the case.
+2. **Remove the need for the cast.** Often the cast was papering over
+   something. Reading a `uint32_t` out of a byte buffer through
+   `cast(uint32_t*, bytes)` is better done with `memcpy()`, which also avoids
+   misaligned reads and strict aliasing violations. Calling a `long*`
+   builtin with an `int64_t*` is better done with a type-generic builtin.
+3. **Make the build configurations line up.** If a codebase checks its own
+   types only in some builds, require those checks whenever
+   `NEEDFUL_CPP_ENHANCED` is on, so that enhanced builds never see the
+   aliased form.
+
+#### Cost and diagnostics
+
+The check is a `static_assert` in a class template instantiated through
+`sizeof()`, so it emits no code, even in unoptimized builds.
+
+To report every call site rather than only the first cast of a given pair
+of types, the template takes `__LINE__` as a parameter. GCC and Clang then
+report each one. MSVC reports a given `static_assert` only once per
+translation unit, so there you fix one and the next one appears. The call
+site is in the "see reference to class template instantiation" note, which
+also shows the two types.
+
+### The hook's `legal` list
+
+Separately, a hook can restrict which types may be cast to a target, by
+defining `legal` (see Hooks, above). An upcast to such a target is not on
+the list, so `cast()` rejects it even with `NEEDFUL_CAST_REJECTS_IMPLICIT`
+off:
+
+```cpp
+Base* b = cast(Base*, d);   // ERROR: source type not accepted
+```
+
+`generic_cast()` accepts it, as above.
 
 ## `m_cast` for Mutability
 
@@ -506,6 +587,7 @@ int main() {
   #define NEEDFUL_CPP_ENHANCED  1
 #endif
 #define NEEDFUL_CAST_SHORTHANDS  1
+#define NEEDFUL_CAST_REJECTS_IMPLICIT  0  // show the `legal` list alone
 #include "needful.h"
 
 struct BaseStruct { int x; };
@@ -717,6 +799,118 @@ int main() {
     const Base* cb = nullptr;
     Derived* d = downcast cb;  // ERROR: would strip constness
     NEEDFUL_UNUSED(d);
+    return 0;
+}
+```
+
+
+### `cast` of a same-type pointer is a compile error
+
+<!-- doctest: negative-test -->
+```cpp
+// MATCH-ERROR-TEXT: cast() not needed: same type
+
+#ifdef __cplusplus
+  #define NEEDFUL_CPP_ENHANCED  1
+#endif
+#define NEEDFUL_CAST_SHORTHANDS  1
+#include "needful.h"
+
+struct FooStruct { int x; };
+typedef struct FooStruct Foo;
+
+int main() {
+    Foo foo;
+    foo.x = 10;
+    Foo* p = &foo;
+  #if NEEDFUL_CPP_ENHANCED
+    Foo* q = cast(Foo*, p);  // ERROR: already a Foo*
+  #else
+    Foo* q = p;
+  #endif
+    NEEDFUL_UNUSED(q);
+    return 0;
+}
+```
+
+### `cast` of an implicit upcast is a compile error, with or without a hook
+
+<!-- doctest: negative-test -->
+```cpp
+// MATCH-ERROR-TEXT: cast() not needed: implicit upcast
+
+#ifdef __cplusplus
+  #define NEEDFUL_CPP_ENHANCED  1
+#endif
+#define NEEDFUL_CAST_SHORTHANDS  1
+#include "needful.h"
+
+struct BaseStruct { int x; };
+typedef struct BaseStruct Base;
+
+#if NEEDFUL_CPP_ENHANCED
+  struct Derived : Base {};  // no hook for Base*: `legal` is unrestricted
+#else
+  typedef Base Derived;
+#endif
+
+int main() {
+    Derived derived;
+  #if NEEDFUL_CPP_ENHANCED
+    Base* b = cast(Base*, &derived);  // ERROR: write `Base* b = &derived;`
+  #else
+    Base* b = &derived;
+  #endif
+    NEEDFUL_UNUSED(b);
+    return 0;
+}
+```
+
+### `generic_cast` accepts casts that need no cast
+
+<!-- doctest: positive-test -->
+```cpp
+#include <assert.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+  #define NEEDFUL_CPP_ENHANCED  1
+#endif
+#define NEEDFUL_CAST_SHORTHANDS  1
+#include "needful.h"
+
+struct BaseStruct { int x; };
+typedef struct BaseStruct Base;
+
+#if NEEDFUL_CPP_ENHANCED
+  struct Derived : Base {};
+#else
+  typedef Base Derived;
+#endif
+
+int main() {
+    Derived derived;
+    derived.x = 10;
+    Derived* d = &derived;
+
+    Base* b = generic_cast(Base*, d);  // upcast
+    assert(b->x == 10);
+
+    Derived* d2 = generic_cast(Derived*, d);  // same type
+    assert(d2 == d);
+
+    const Derived* cd = generic_cast(const Derived*, d);  // adds const
+    assert(cd == d);
+
+    unsigned char byte = 0xAB;  // same type as uint8_t on common platforms
+    uint8_t* u = generic_cast(uint8_t*, &byte);
+    assert(*u == 0xAB);
+
+    void* v = d;
+    Base* from_void = cast(Base*, v);  // a real cast: cast() is fine
+    assert(from_void->x == 10);
+
+    assert(cast(void*, d) == v);  // to void*: exempt, e.g. for printf("%p")
     return 0;
 }
 ```

@@ -48,15 +48,22 @@ void test_cast_types() {
         const char*
     );
 
-    // Lenient hookable cast: const propagates from source
+    // Lenient hookable cast: const propagates from source.  (Sources are
+    // void* because a cast from char* to char* needs no cast, and is
+    // rejected under NEEDFUL_CAST_REJECTS_IMPLICIT.)
+    //
+    const void* cvoid = cdata;
+    void* mvoid = mdata;
     STATIC_ASSERT_SAME(
-        decltype(needful_lenient_hookable_cast(char*, cdata)),
+        decltype(needful_lenient_hookable_cast(char*, cvoid)),
         const char*   // lenient: keeps source constness
     );
     STATIC_ASSERT_SAME(
-        decltype(needful_lenient_hookable_cast(char*, mdata)),
+        decltype(needful_lenient_hookable_cast(char*, mvoid)),
         char*         // source is mutable, result is mutable
     );
+    NEEDFUL_UNUSED(cvoid);
+    NEEDFUL_UNUSED(mvoid);
 
     NEEDFUL_UNUSED(mdata);
     NEEDFUL_UNUSED(cdata);
